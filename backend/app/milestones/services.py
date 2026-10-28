@@ -23,6 +23,26 @@ def create_milestone(
     # Prevent milestone creation for cancelled contracts
     if contract.status == "Cancelled":
         return None, "Cannot create milestone for a cancelled contract"
+    
+
+    existing_milestones = Milestone.query.filter_by(
+        contract_id=contract_id
+    ).all()
+
+    total_milestone_amount = sum(
+        float(milestone.amount)
+        for milestone in existing_milestones
+    )
+
+    if (
+        total_milestone_amount
+        + float(amount)
+        > float(contract.agreed_amount)
+    ):
+        return None, (
+            "Total milestone amount cannot "
+            "exceed contract agreed amount"
+        )
 
     milestone = Milestone(
         contract_id=contract_id,
@@ -69,6 +89,13 @@ def update_milestone_status(
         return None, "Milestone not found"
 
     contract = milestone.contract
+
+    # Prevent status updates for cancelled contracts
+    if contract.status == "Cancelled":
+        return None, (
+            "Cannot update milestone status "
+            "for a cancelled contract"
+        )
 
     current_status = milestone.status
 

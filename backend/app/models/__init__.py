@@ -11,3 +11,4 @@ from app.models.job_category import JobCategory
 from app.models.job_application import JobApplication
 from app.models.contract import Contract
 from app.models.milestone import Milestone
+from app.models.notification import Notification

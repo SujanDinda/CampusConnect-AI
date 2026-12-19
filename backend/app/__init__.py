@@ -40,6 +40,9 @@ from app.contracts.routes import contract_bp
 
 from app.milestones.routes import milestone_bp
 
+from app.notifications import notification_bp
+import app.notifications.routes
+
 def create_app():
 
     app = Flask(__name__)
@@ -90,6 +93,8 @@ def create_app():
     app.register_blueprint(contract_bp)
 
     app.register_blueprint(milestone_bp)
+
+    app.register_blueprint(notification_bp)
 
     register_error_handlers(app)
 

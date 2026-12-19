@@ -2,6 +2,8 @@ from app.extensions import db
 from app.models.contract import Contract
 from app.models.milestone import Milestone
 
+from app.notifications.services import create_notification
+
 
 def create_milestone(
     contract_id,
@@ -16,14 +18,11 @@ def create_milestone(
     if not contract:
         return None, "Contract not found"
 
-    # Only the client who owns the contract can create milestones
     if contract.client_id != int(client_id):
         return None, "Permission denied"
 
-    # Prevent milestone creation for cancelled contracts
     if contract.status == "Cancelled":
         return None, "Cannot create milestone for a cancelled contract"
-    
 
     existing_milestones = Milestone.query.filter_by(
         contract_id=contract_id
@@ -35,8 +34,7 @@ def create_milestone(
     )
 
     if (
-        total_milestone_amount
-        + float(amount)
+        total_milestone_amount + float(amount)
         > float(contract.agreed_amount)
     ):
         return None, (
@@ -44,19 +42,38 @@ def create_milestone(
             "exceed contract agreed amount"
         )
 
-    milestone = Milestone(
-        contract_id=contract_id,
-        title=title,
-        description=description,
-        amount=amount,
-        due_date=due_date,
-        status="Pending"
-    )
+    try:
+        milestone = Milestone(
+            contract_id=contract_id,
+            title=title,
+            description=description,
+            amount=amount,
+            due_date=due_date,
+            status="Pending"
+        )
 
-    db.session.add(milestone)
-    db.session.commit()
+        db.session.add(milestone)
+        db.session.flush()
 
-    return milestone, None
+        create_notification(
+            user_id=contract.freelancer_id,
+            title="New Milestone Created",
+            message=(
+                f"A new milestone '{milestone.title}' "
+                f"has been created for your contract."
+            ),
+            notification_type="milestone_created",
+            related_type="milestone",
+            related_id=milestone.id
+        )
+
+        db.session.commit()
+
+        return milestone, None
+
+    except Exception:
+        db.session.rollback()
+        raise
 
 
 def get_milestone(milestone_id, user_id):
@@ -81,16 +98,13 @@ def update_milestone_status(
     user_id,
     status
 ):
-    milestone = Milestone.query.get(
-        milestone_id
-    )
+    milestone = Milestone.query.get(milestone_id)
 
     if not milestone:
         return None, "Milestone not found"
 
     contract = milestone.contract
 
-    # Prevent status updates for cancelled contracts
     if contract.status == "Cancelled":
         return None, (
             "Cannot update milestone status "
@@ -120,6 +134,8 @@ def update_milestone_status(
                 f"from {current_status} to {status}"
             )
 
+        notification_user_id = contract.freelancer_id
+
     # Freelancer workflow
     elif contract.freelancer_id == int(user_id):
 
@@ -135,14 +151,34 @@ def update_milestone_status(
                 "In Progress to Submitted"
             )
 
+        notification_user_id = contract.client_id
+
     else:
         return None, "Permission denied"
 
-    milestone.status = status
+    try:
+        milestone.status = status
 
-    db.session.commit()
+        create_notification(
+            user_id=notification_user_id,
+            title="Milestone Status Updated",
+            message=(
+                f"Milestone '{milestone.title}' "
+                f"status has been updated from "
+                f"{current_status} to {status}."
+            ),
+            notification_type="milestone_status",
+            related_type="milestone",
+            related_id=milestone.id
+        )
 
-    return milestone, None
+        db.session.commit()
+
+        return milestone, None
+
+    except Exception:
+        db.session.rollback()
+        raise
 
 
 

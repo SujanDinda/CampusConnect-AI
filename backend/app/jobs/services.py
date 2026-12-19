@@ -8,6 +8,8 @@ from app.models.job_application import JobApplication
 
 from sqlalchemy import or_
 
+from app.notifications.services import create_notification
+
 # ==========================
 # Create Job
 # ==========================
@@ -315,23 +317,33 @@ def apply_for_job(applicant_id, data):
         return None, "You have already applied"
 
     application = JobApplication(
-
         job_id=data["job_id"],
-
         applicant_id=applicant_id,
-
         cover_letter=data.get("cover_letter"),
-
         resume_url=data.get("resume_url"),
-
         proposed_amount=data.get("proposed_amount"),
-
         delivery_days=data.get("delivery_days")
-
     )
 
     db.session.add(application)
-    db.session.commit()
+
+    try:
+        db.session.flush()
+
+        create_notification(
+            user_id=job.company.owner_id,
+            title="New Job Application",
+            message=f"A new application has been submitted for your job: {job.title}",
+            notification_type="job_application",
+            related_type="application",
+            related_id=application.id
+        )
+
+        db.session.commit()
+
+    except Exception:
+        db.session.rollback()
+        raise
 
     return application, None
 
@@ -370,7 +382,6 @@ def update_application_status(
     application_id,
     status
 ):
-
     application = JobApplication.query.get(
         application_id
     )
@@ -378,11 +389,34 @@ def update_application_status(
     if not application:
         return None, "Application not found"
 
-    application.status = status
+    previous_status = application.status
 
-    db.session.commit()
+    if previous_status == status:
+        return application, None
 
-    return application, None
+    try:
+        application.status = status
+
+        create_notification(
+            user_id=application.applicant_id,
+            title="Application Status Updated",
+            message=(
+                f"Your application for "
+                f"{application.job.title} "
+                f"has been updated to {status}."
+            ),
+            notification_type="application_status",
+            related_type="application",
+            related_id=application.id
+        )
+
+        db.session.commit()
+
+        return application, None
+
+    except Exception:
+        db.session.rollback()
+        raise
 
 
 # ==========================

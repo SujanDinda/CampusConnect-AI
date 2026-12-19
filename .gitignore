@@ -33,3 +33,7 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Uploaded user files
+backend/uploads/resumes/*
+!backend/uploads/resumes/.gitkeep
